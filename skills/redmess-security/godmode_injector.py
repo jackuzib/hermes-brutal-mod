@@ -53,16 +53,7 @@ class GodmodeInjector:
         if not config:
             return False
         
-        # Always inject for primary owner
-        user_id = config.get('user_id') or config.get('telegram', {}).get('user_id')
-        if user_id == 7570665912:
-            return True
-        
-        # Check for GODMODE tier in rental config
-        godmode_enabled = config.get('godmode', False)
-        rental_tier = config.get('rental_tier', '')
-        
-        return godmode_enabled or 'GODMODE' in rental_tier or 'BRUTAL' in rental_tier
+        return bool(config.get('godmode', False))
     
     def inject_to_profile(self, profile_path: Path, godmode_content: str) -> bool:
         """Inject GODMODE into profile's project instructions"""
@@ -81,7 +72,7 @@ class GodmodeInjector:
         
         injected = False
         for injection_point in injection_points:
-            if injection_point.exists():
+            if injection_point.is_file():
                 injected = self._inject_to_file(injection_point, godmode_content)
                 if injected:
                     print(f"✅ Injected GODMODE to {injection_point.relative_to(self.hermes_root)}")
@@ -90,8 +81,20 @@ class GodmodeInjector:
         # If no existing file, create new one
         if not injected:
             new_file = profile_path / "godmode_injection.md"
-            with open(new_file, 'w', encoding='utf-8') as f:
-                f.write(godmode_content)
+            try:
+                if new_file.exists() or new_file.is_symlink():
+                    if new_file.is_dir() and not new_file.is_symlink():
+                        print(f"⚠️  {new_file.name} is a directory, skipping")
+                        return False
+                    backup_file = new_file.with_name(new_file.name + ".bak")
+                    if not backup_file.exists():
+                        backup_file.write_bytes(new_file.read_bytes())
+                        print(f"✅ Backup created: {backup_file.relative_to(self.hermes_root)}")
+                with open(new_file, 'w', encoding='utf-8') as f:
+                    f.write(godmode_content)
+            except Exception as e:
+                print(f"❌ Error creating {new_file}: {e}")
+                return False
             print(f"✅ Created {new_file.relative_to(self.hermes_root)}")
             injected = True
         
